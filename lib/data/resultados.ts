@@ -791,7 +791,7 @@ export async function obtenerResultadosCliente(clientId: string, rango: RangoRes
  * (el informe mensual fija sus propias ventanas en vez de "los últimos N
  * días"). `rango` solo se arrastra como etiqueta del resultado.
  */
-export async function obtenerResultadosPeriodo(clientId: string, rango: RangoResultados, actual: RangoFechas, anterior: RangoFechas): Promise<ResultadosCliente | null> {
+export async function obtenerResultadosPeriodo(clientId: string, rango: RangoResultados, actual: RangoFechas, anterior: RangoFechas, opts: { incluirPausados?: boolean } = {}): Promise<ResultadosCliente | null> {
   const [[cliente], servicios, hitosPorTipo] = await Promise.all([
     sql<
       {
@@ -806,12 +806,14 @@ export async function obtenerResultadosPeriodo(clientId: string, rango: RangoRes
         meta_excluir_campanas: string | null;
       }[]
     >`select nombre, gsc_property, ga4_property_id, google_ads_ga4_property_id, meta_ads_ga4_property_id, meta_ad_account_id, meta_token_key, google_ads_customer_id, meta_excluir_campanas from clients where id = ${clientId}`,
-    sql<{ id: string; tipo: ServicioTipo }[]>`select id, tipo from services where client_id = ${clientId} and not pausado`,
+    sql<{ id: string; tipo: ServicioTipo }[]>`select id, tipo from services where client_id = ${clientId} ${opts.incluirPausados ? sql`` : sql`and not pausado`} order by pausado`,
     obtenerTodosLosHitos(clientId, actual.desde, actual.hasta),
   ]);
   if (!cliente) return null;
 
-  const servicioIdPorTipo = new Map(servicios.map((s) => [s.tipo, s.id]));
+  // Con `order by pausado` el servicio activo gana si hubiera dos del mismo tipo.
+  const servicioIdPorTipo = new Map<ServicioTipo, string>();
+  for (const s of [...servicios].reverse()) servicioIdPorTipo.set(s.tipo, s.id);
 
   // Compartido entre SEO (funnel/KPIs de conversión) y AEO (comparar tasa de
   // conversión IA vs. orgánica) — se pide una sola vez para no duplicar la
