@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { TareaDetalle } from "@/lib/data/cliente-detalle";
-import { agregarTareaCliente, eliminarTareaCliente } from "@/lib/data/cliente-actions";
+import { agregarTareaCliente, eliminarTareaCliente, pasarTareaABitacora } from "@/lib/data/cliente-actions";
 import { fmtFecha } from "@/lib/dates";
 
 const SERVICIO_TAREA_OPTS = {
@@ -75,6 +75,13 @@ export function TareasPanel({
     fd.set("tareaId", id);
     fd.set("clientId", clientId);
     await eliminarTareaCliente(fd);
+    router.refresh();
+  }
+
+  async function aBitacora(id: string) {
+    const fd = new FormData();
+    fd.set("tareaId", id);
+    await pasarTareaABitacora(fd);
     router.refresh();
   }
 
@@ -226,6 +233,13 @@ export function TareasPanel({
                   <span className="flex items-center gap-1.5 text-[11px] text-muted-2">{t.whoNombre}</span>
                 </div>
               </div>
+              <button
+                onClick={() => aBitacora(t.id)}
+                className="flex-none rounded-lg border border-border bg-surface px-2.5 py-1 font-sans text-[11.5px] font-semibold text-muted"
+                title="Guarda esta tarea como entrada de la bitácora (con la fecha en que la escribiste) y la quita de la lista"
+              >
+                Pasar a bitácora
+              </button>
               <button
                 onClick={() => removeTarea(t.id)}
                 className="xbtn flex h-[26px] w-[26px] flex-none items-center justify-center rounded-lg border-none bg-transparent text-faint"

@@ -49,7 +49,9 @@ export function InformesClienteView({
   // las 2 campañas". `cliente.servicios` ya trae `pausado` por fila
   // (a diferencia de `serviciosTiposExistentes`, que no filtra pausados),
   // así que no hace falta ninguna consulta nueva para esto.
-  const activos = cliente.servicios.filter((s) => !s.pausado).map((s) => s.tipo);
+  // Un servicio pausado (ej. campañas que pasaron de Meta a Google Ads) puede
+  // tener datos en el mes del informe, así que cuenta para el combinado.
+  const activos = cliente.servicios.map((s) => s.tipo);
   const tieneAdsCombinado = activos.includes("meta_ads") && activos.includes("google_ads");
   const tiposDisponibles: ReportTipo[] = tieneAdsCombinado
     ? [...cliente.serviciosTiposExistentes.filter((t) => t !== "meta_ads" && t !== "google_ads"), "ads_combinado"]

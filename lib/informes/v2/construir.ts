@@ -127,7 +127,7 @@ async function bitacoraDelPeriodo(clientId: string, tipo: ReportTipo, desde: str
 export async function construirInformeV2(clientId: string, tipo: ReportTipo, mes: number, anio: number, rango?: { desde: string; hasta: string } | null): Promise<InformeV2Contenido> {
   const periodo = (rango ? periodoPersonalizado(rango.desde, rango.hasta) : null) ?? periodoDelInforme(mes, anio);
   const [resultados, hechos, proximos, bitacora] = await Promise.all([
-    obtenerResultadosPeriodo(clientId, 28, { desde: periodo.desde, hasta: periodo.hasta }, { desde: periodo.anteriorDesde, hasta: periodo.anteriorHasta }),
+    obtenerResultadosPeriodo(clientId, 28, { desde: periodo.desde, hasta: periodo.hasta }, { desde: periodo.anteriorDesde, hasta: periodo.anteriorHasta }, { incluirPausados: true }),
     hechosDelPeriodo(clientId, tipo, periodo.desde, periodo.hasta),
     proximosPasos(clientId, tipo),
     bitacoraDelPeriodo(clientId, tipo, periodo.desde, periodo.hasta),

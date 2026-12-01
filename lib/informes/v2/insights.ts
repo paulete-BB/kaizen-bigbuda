@@ -8,7 +8,7 @@
 import type { KpiResultado } from "@/lib/data/resultados";
 import type { ReportTipo } from "@/lib/data/informes";
 import { INSIGHTS_POR_SECCION, LARGO_INSIGHT_OBJETIVO, type InformeV2Contenido, type SeccionInsight } from "@/lib/informes/v2/tipos";
-import { comoValor, rangoLargo } from "@/lib/informes/v2/slides";
+import { comoValor, rangoLargo, seccionesSinDatos } from "@/lib/informes/v2/slides";
 
 export const ETIQUETA_SECCION: Record<SeccionInsight, string> = {
   seo: "SEO · AEO · GEO",
@@ -71,6 +71,8 @@ export function construirPromptInsights(o: { clienteNombre: string; industria?: 
   const secciones = seccionesDeInsights(o.tipo, c);
   const formatoInsights = secciones.map((s) => `## ${ETIQUETA_SECCION[s]}\n- (frase 1)\n- (frase 2)\n- (frase 3)`).join("\n\n");
   const datos = secciones.map((s) => `### ${ETIQUETA_SECCION[s]}\n${bloqueDatos(s, c)}`).join("\n\n");
+  const sinDatos = seccionesSinDatos(c, o.tipo).filter((f) => !f.includes("desactualizadas"));
+  const avisoDatos = sinDatos.length ? `\nATENCIÓN, FALTAN DATOS (no inventes cifras para estos servicios; avísalo al inicio de tu respuesta):\n${sinDatos.map((f) => `- ${f}`).join("\n")}\n` : "";
   const bitacora = (c.bitacora ?? "").trim();
 
   return `/paid-media-senior
@@ -94,7 +96,7 @@ REGLAS
 - No menciones reuniones ni notas internas.
 
 DATOS DEL PERÍODO
-${datos}
+${datos || "(ningún servicio tiene datos en este período)"}${avisoDatos}
 
 BITÁCORA DEL PERÍODO
 ${bitacora || "(sin registros en el período: escribe LO QUE HICIMOS solo si se puede deducir de los datos; si no, deja esa sección con una sola línea que diga \"Sin acciones registradas\")"}
