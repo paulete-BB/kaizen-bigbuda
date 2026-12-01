@@ -3788,3 +3788,12 @@ servicio de Ads agregado después (el calendario semanal ya lo ignoraba para los
 Verificado con Postgres local (cliente con Meta pausado + Google Ads sin día → día 4, 4 optimizaciones, segunda corrida 0
 creadas, el servicio pausado no se toca). Typecheck y 82 tests en verde. **No verificado contra producción**: sin acceso a la
 base real en esta ronda, el diagnóstico de CICCOF sale del código, no de sus datos.
+
+**"Pasar a bitácora" en el panel de tareas de la ficha** — Paulete había anotado cambios ya hechos de CICCOF como
+tareas de "Tareas a revisar" (`client_tasks`) porque no había una optimización agendada donde registrarlos (ver el arreglo
+del calendario de arriba); esas tareas nunca llegan a la bitácora. Cada tarea ahora tiene un botón "Pasar a bitácora"
+(`pasarTareaABitacora`, `lib/data/cliente-actions.ts`): crea una entrada de `log_entries` ("Cambios registrados · {servicio}",
+tipo Optimización, contenido = el texto de la tarea) **con la fecha en que se escribió la tarea** (`client_tasks.creado_en`),
+la manda a ClickUp con el mismo `after()`/`pendiente_sync` de siempre, y quita la tarea del panel. Sin migración. Verificado
+con Postgres local + `next dev` + Playwright (botón visible, entrada en la bitácora con la fecha original y
+`pendiente_sync`, tarea borrada, sin errores de consola). Typecheck en verde.

@@ -186,6 +186,39 @@ export async function eliminarTareaCliente(formData: FormData) {
   revalidatePath(`/clientes/${clientId}`);
 }
 
+/**
+ * Pasa una tarea del panel "Tareas a revisar" a la bitácora del cliente: lo que se
+ * anotó como tarea (por ejemplo cambios ya hechos, cuando no había una optimización
+ * agendada donde registrarlos) queda como entrada de bitácora con la fecha en que se
+ * escribió la tarea, se sincroniza a ClickUp con el mismo mecanismo de siempre y la
+ * tarea se quita del panel.
+ */
+export async function pasarTareaABitacora(formData: FormData) {
+  const session = await requireWriter();
+  const tareaId = String(formData.get("tareaId") ?? "");
+  if (!tareaId) return;
+  const [tarea] = await sql<{ client_id: string; titulo: string; servicio_tipo: ServicioTipo; creado_en: string }[]>`
+    select client_id, titulo, servicio_tipo::text as servicio_tipo, creado_en::date as creado_en from client_tasks where id = ${tareaId}
+  `;
+  if (!tarea) return;
+  const servicio = SERVICE_LABEL[tarea.servicio_tipo];
+  const titulo = `Cambios registrados · ${servicio}`;
+
+  const [{ id: logId }] = await sql<{ id: string }[]>`
+    insert into log_entries (client_id, titulo, tipo, contenido, sync_status, creado_por, creado_en)
+    values (${tarea.client_id}, ${titulo}, 'Optimización', ${tarea.titulo}, 'pendiente_sync', ${session.userId}, ${tarea.creado_en})
+    returning id
+  `;
+  await sql`delete from client_tasks where id = ${tareaId}`;
+
+  after(async () => {
+    const sync = await syncLogEntryToClickUp({ clientId: tarea.client_id, fecha: tarea.creado_en, titulo, tipo: "Optimización", contenido: tarea.titulo });
+    if (sync.ok) await sql`update log_entries set sync_status = 'ok', clickup_page_id = ${sync.clickupPageId ?? null} where id = ${logId}`;
+  });
+  revalidatePath(`/clientes/${tarea.client_id}`);
+  revalidatePath(`/clientes/${tarea.client_id}/bitacora`);
+}
+
 export interface EditarClienteResultado {
   ok: boolean;
   error?: string;
