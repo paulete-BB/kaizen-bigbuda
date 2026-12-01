@@ -3776,3 +3776,15 @@ Solo `GET`, nunca escribe:
   (SEO, AEO, Meta Ads, Google Ads); consulta Google/Meta en vivo (`maxDuration` 60 s).
 - Sin límite de frecuencia propio. Verificado con Postgres local + `next dev` + curl: 401 sin llave y con llave mala,
   405 en POST, 400 con id inválido y 200 con los datos en los tres endpoints. No requiere migración.
+
+**Servicio de Ads agregado después nunca aparecía en el calendario (caso CICCOF)** — reportado por Paulete: al pasar las
+campañas de CICCOF de Meta a Google Ads no se agendaba ninguna optimización. Causa en el código:
+`generarOptimizacionesAds` solo toma servicios con `dia_semana_ads_asignado`, y ese día solo se asignaba al completar el
+onboarding (`activarPrimeraOptimizacionSiCorresponde`) o a mano — un servicio agregado con `agregarServicio` a un cliente que
+ya operaba quedaba con el día vacío para siempre. Ahora el generador asigna el día a todo servicio de Ads activo que no lo
+tenga (mismo reparto parejo `asignarDiaSemanaAds`, los ya asignados no se mueven) y lo agenda en la misma corrida; corre al
+cargar `/calendario`, `/dashboard` y en el cron diario. **Efecto a conocer**: ya no se espera al onboarding para programar un
+servicio de Ads agregado después (el calendario semanal ya lo ignoraba para los que tenían día; ahora es parejo).
+Verificado con Postgres local (cliente con Meta pausado + Google Ads sin día → día 4, 4 optimizaciones, segunda corrida 0
+creadas, el servicio pausado no se toca). Typecheck y 82 tests en verde. **No verificado contra producción**: sin acceso a la
+base real en esta ronda, el diagnóstico de CICCOF sale del código, no de sus datos.

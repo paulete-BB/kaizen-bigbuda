@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { hoySantiago, toIso } from "@/lib/dates";
 import { syncOptimizationTaskToClickUp, type ServicioTipoClickUp } from "@/lib/clickup/client";
 import { fechasSemanalesAds, limitesSemana } from "@/lib/scheduling/ads-semanal";
+import { asignarDiaSemanaAds } from "@/lib/scheduling/ads";
 import { diaHabilSiguiente, esFeriado } from "@/lib/scheduling/holidays";
 import type { Holiday } from "@/lib/scheduling/types";
 
@@ -27,6 +28,26 @@ export async function generarOptimizacionesAds(opts: { serviceId?: string; hoy?:
 
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext('generar-optimizaciones-ads'))`;
+
+    // Un servicio de Ads activo sin día asignado nunca aparecía en el calendario: el
+    // día solo se asignaba al completar el onboarding (o a mano), así que un servicio
+    // agregado después a un cliente que ya estaba operando (ej. Google Ads cuando una
+    // cuenta pasa de Meta a Google) quedaba invisible. Se le asigna acá, con el mismo
+    // reparto parejo de siempre (los ya asignados no se mueven).
+    const universo = await tx<{ id: string; client_id: string; tipo: "meta_ads" | "google_ads"; dia: number | null }[]>`
+      select s.id, s.client_id, s.tipo, s.dia_semana_ads_asignado as dia
+      from services s join clients c on c.id = s.client_id
+      where s.tipo in ('meta_ads', 'google_ads') and not s.pausado and c.estado = 'activo'
+        ${opts.serviceId ? tx`and (s.id = ${opts.serviceId} or s.dia_semana_ads_asignado is not null)` : tx``}
+    `;
+    if (universo.some((s) => s.dia === null)) {
+      const { asignaciones } = asignarDiaSemanaAds(universo.map((s) => ({ id: s.id, clientId: s.client_id, tipo: s.tipo, diaSemanaAdsAsignado: s.dia })));
+      for (const s of universo) {
+        if (s.dia !== null) continue;
+        const dia = asignaciones.find((a) => a.serviceId === s.id)?.diaSemana;
+        if (dia) await tx`update services set dia_semana_ads_asignado = ${dia} where id = ${s.id}`;
+      }
+    }
 
     const servicios = await tx<{ id: string; client_id: string; tipo: "meta_ads" | "google_ads"; dia: number; responsable_id: string | null }[]>`
       select s.id, s.client_id, s.tipo, s.dia_semana_ads_asignado as dia, s.responsable_id
