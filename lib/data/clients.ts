@@ -113,7 +113,7 @@ export async function listClientesResumen(): Promise<ClienteResumen[]> {
     from clients c
     left join services_view sv on sv.client_id = c.id
     left join users u on u.id = sv.responsable_id
-    order by c.nombre
+    order by case c.estado when 'activo' then 0 when 'pausado' then 1 else 2 end, c.nombre
   `;
 
   const snapshots = await sql<

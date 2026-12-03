@@ -294,6 +294,84 @@ export async function agregarServicio(formData: FormData): Promise<AgregarServic
   return { ok: true };
 }
 
+export interface EditarServicioResultado {
+  ok: boolean;
+  error?: string;
+}
+
+/**
+ * Cambia el responsable y/o el presupuesto mensual de un servicio. El
+ * responsable también se aplica a sus optimizaciones todavía no realizadas
+ * (si no, seguirían a nombre de otra persona o de nadie en "Mi día"); el
+ * presupuesto también actualiza el del mes en curso si ya hay un registro
+ * de pacing, recalculándolo con el gasto ya cargado.
+ */
+export async function editarServicio(formData: FormData): Promise<EditarServicioResultado> {
+  const session = await requireWriter();
+  const serviceId = String(formData.get("serviceId") ?? "");
+  const clientId = String(formData.get("clientId") ?? "");
+  const nombreServicio = String(formData.get("nombreServicio") ?? "el servicio");
+  const responsableId = String(formData.get("responsableId") ?? "") || null;
+  const presupuestoRaw = String(formData.get("presupuesto") ?? "").trim();
+  const moneda = String(formData.get("moneda") ?? "CLP") === "USD" ? "USD" : "CLP";
+  if (!serviceId || !clientId) return { ok: false, error: "Faltan datos del servicio." };
+  const presupuesto = presupuestoRaw === "" ? null : Number(presupuestoRaw.replace(/\./g, "").replace(",", "."));
+  if (presupuesto !== null && (!Number.isFinite(presupuesto) || presupuesto < 0)) return { ok: false, error: "El presupuesto no es un número válido." };
+
+  const [antes] = await sql<{ tipo: string; responsable_id: string | null; presupuesto_mensual: number | null }[]>`
+    select tipo, responsable_id, presupuesto_mensual from services where id = ${serviceId} and client_id = ${clientId}
+  `;
+  if (!antes) return { ok: false, error: "No encontré el servicio." };
+  const esAds = antes.tipo !== "seo_aeo_geo";
+
+  await sql`
+    update services set
+      responsable_id = ${responsableId},
+      presupuesto_mensual = ${esAds ? presupuesto : null},
+      moneda = ${esAds ? moneda : null}
+    where id = ${serviceId}
+  `;
+  if (responsableId !== antes.responsable_id) {
+    await sql`
+      update optimizations set responsable_id = ${responsableId}
+      where service_id = ${serviceId} and estado in ('programada', 'atrasada', 'bloqueada')
+    `;
+  }
+  const cambioPresupuesto = esAds && presupuesto !== (antes.presupuesto_mensual === null ? null : Number(antes.presupuesto_mensual));
+  if (cambioPresupuesto && presupuesto && presupuesto > 0) {
+    const hoy = new Date();
+    const mes = hoy.getMonth() + 1;
+    const anio = hoy.getFullYear();
+    const [b] = await sql<{ gasto_acumulado: number }[]>`
+      select gasto_acumulado from budgets where service_id = ${serviceId} and mes = ${mes} and anio = ${anio}
+    `;
+    if (b) {
+      const pacing = Math.round((Number(b.gasto_acumulado) / presupuesto) * 100);
+      const alerta = pacing >= 115 || pacing <= 85;
+      await sql`
+        update budgets set presupuesto = ${presupuesto}, moneda = ${moneda}, pacing_pct = ${pacing}, alerta_disparada = ${alerta}, actualizado_en = now()
+        where service_id = ${serviceId} and mes = ${mes} and anio = ${anio}
+      `;
+    }
+  }
+
+  const [resp] = responsableId ? await sql<{ nombre: string }[]>`select nombre from users where id = ${responsableId}` : [];
+  const cambios: string[] = [];
+  if (responsableId !== antes.responsable_id) cambios.push(`responsable: ${resp?.nombre ?? "sin asignar"}`);
+  if (cambioPresupuesto) cambios.push(`presupuesto mensual: ${presupuesto ? `$${presupuesto.toLocaleString("es-CL")} ${moneda}` : "sin presupuesto"}`);
+  if (cambios.length) {
+    await registrarBitacora({
+      clientId,
+      titulo: `${nombreServicio} actualizado`,
+      tipo: "Cambio de servicio",
+      contenido: `${cambios.join(" · ")}.`,
+      creadoPor: session.userId,
+    });
+  }
+  revalidatePath(`/clientes/${clientId}`);
+  return { ok: true };
+}
+
 export async function pausarServicio(formData: FormData) {
   const session = await requireWriter();
   const serviceId = String(formData.get("serviceId") ?? "");

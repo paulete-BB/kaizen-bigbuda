@@ -210,13 +210,16 @@ export function ClienteHeader({ cliente }: { cliente: ClienteDetalleCompleto }) 
           </svg>
           Editar cliente
         </button>
-        <button className="qa flex items-center gap-2 rounded-[9px] border border-border bg-surface px-[13px] py-[9px] font-sans text-[12.5px] font-semibold text-ink">
+        <Link
+          href={`/clientes/${cliente.id}/informes`}
+          className="qa flex items-center gap-2 rounded-[9px] border border-border bg-surface px-[13px] py-[9px] font-sans text-[12.5px] font-semibold text-ink"
+        >
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--color-muted)" strokeWidth="1.8">
             <path d="M6 3h8l4 4v14H6z" />
             <path d="M13 3v5h5" />
           </svg>
           Ver informes
-        </button>
+        </Link>
         <Link
           href={`/clientes/${cliente.id}/bitacora`}
           className="qa flex items-center gap-2 rounded-[9px] border border-border bg-surface px-[13px] py-[9px] font-sans text-[12.5px] font-semibold text-ink"

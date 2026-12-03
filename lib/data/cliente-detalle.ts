@@ -31,6 +31,9 @@ export interface ServicioDetalle {
   pacingPct: number | null;
   gastoAcumulado: number | null;
   presupuestoMensual: number | null;
+  moneda: "CLP" | "USD" | null;
+  responsableId: string | null;
+  responsableNombre: string | null;
   pausado: boolean;
   /** Solo servicios de Ads: fecha de la última optimización realizada (para no repetir tareas ya hechas). */
   ultimaOptimizacion: string | null;
@@ -143,7 +146,9 @@ export async function getClienteDetalle(id: string): Promise<ClienteDetalleCompl
         periodo_meses: number | null;
         viernes_ordinal_asignado: number | null;
         presupuesto_mensual: number | null;
-        moneda: string | null;
+        moneda: "CLP" | "USD" | null;
+        responsable_id: string | null;
+        responsable_nombre: string | null;
         pacing_pct: number | null;
         gasto_acumulado: number | null;
         alerta_disparada: boolean | null;
@@ -151,8 +156,9 @@ export async function getClienteDetalle(id: string): Promise<ClienteDetalleCompl
       }[]
     >`
       select s.id, s.tipo, s.fecha_inicio, s.fecha_termino, s.periodo_meses, s.viernes_ordinal_asignado,
-             s.presupuesto_mensual, s.moneda, b.pacing_pct, b.gasto_acumulado, b.alerta_disparada, s.pausado
+             s.presupuesto_mensual, s.moneda, b.pacing_pct, b.gasto_acumulado, b.alerta_disparada, s.pausado, s.responsable_id, u.nombre as responsable_nombre
       from services s
+      left join users u on u.id = s.responsable_id
       left join budgets b on b.service_id = s.id and b.mes = ${mes} and b.anio = ${anio}
       where s.client_id = ${id}
       order by s.tipo
@@ -254,6 +260,9 @@ export async function getClienteDetalle(id: string): Promise<ClienteDetalleCompl
         pacingPct: s.pacing_pct,
         gastoAcumulado: s.gasto_acumulado,
         presupuestoMensual: s.presupuesto_mensual,
+        moneda: s.moneda,
+        responsableId: s.responsable_id,
+        responsableNombre: s.responsable_nombre,
         pausado: s.pausado,
         ultimaOptimizacion: ultimaPorServicio.get(s.id) ?? null,
         optimizacionActual: s.tipo === "seo_aeo_geo" || s.pausado ? null : actualDe(s.id),

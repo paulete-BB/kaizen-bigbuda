@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ServicioDetalle, ServicioTipo } from "@/lib/data/cliente-detalle";
 import { iniciarOptimizacion } from "@/lib/data/agente-actions";
-import { actualizarVigenciaServicio, agregarServicio, pausarServicio, reactivarServicio } from "@/lib/data/cliente-actions";
+import { actualizarVigenciaServicio, agregarServicio, editarServicio, pausarServicio, reactivarServicio } from "@/lib/data/cliente-actions";
 import { addMeses, diasHasta, fmtFecha, hoySantiago, parseIso } from "@/lib/dates";
 import type { UsuarioResumen } from "@/lib/data/users";
 
@@ -41,6 +41,9 @@ export function ServiciosPanel({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ fecha: "", motivo: MOTIVOS[0] });
   const [pending, setPending] = useState(false);
+  const [editandoServicioId, setEditandoServicioId] = useState<string | null>(null);
+  const [draftServicio, setDraftServicio] = useState({ responsableId: "", presupuesto: "", moneda: "CLP" });
+  const [servicioError, setServicioError] = useState<string | null>(null);
   const [pendingServiceId, setPendingServiceId] = useState<string | null>(null);
   const hoy = hoySantiago();
 
@@ -72,6 +75,39 @@ export function ServiciosPanel({
     try {
       await actualizarVigenciaServicio(fd);
       setEditingId(null);
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function abrirEdicionServicio(s: ServicioDetalle) {
+    setServicioError(null);
+    setEditandoServicioId(s.id);
+    setDraftServicio({
+      responsableId: s.responsableId ?? "",
+      presupuesto: s.presupuestoMensual != null ? String(Number(s.presupuestoMensual)) : "",
+      moneda: s.moneda ?? "CLP",
+    });
+  }
+
+  async function guardarServicio(s: ServicioDetalle) {
+    setServicioError(null);
+    setPending(true);
+    const fd = new FormData();
+    fd.set("serviceId", s.id);
+    fd.set("clientId", clientId);
+    fd.set("nombreServicio", s.nombre);
+    fd.set("responsableId", draftServicio.responsableId);
+    fd.set("presupuesto", draftServicio.presupuesto);
+    fd.set("moneda", draftServicio.moneda);
+    try {
+      const res = await editarServicio(fd);
+      if (!res.ok) {
+        setServicioError(res.error ?? "No se pudo guardar.");
+        return;
+      }
+      setEditandoServicioId(null);
       router.refresh();
     } finally {
       setPending(false);
@@ -254,7 +290,8 @@ export function ServiciosPanel({
             { label: "Inicio", value: fmtFecha(s.inicio) },
           ];
           if (s.periodo) metas.push({ label: "Período", value: s.periodo });
-          if (s.presupuesto) metas.push({ label: "Presupuesto", value: s.presupuesto });
+          if (s.presupuesto) metas.push({ label: "Presupuesto", value: `${s.presupuesto}${s.moneda ? ` ${s.moneda}` : ""}` });
+          metas.push({ label: "Responsable", value: s.responsableNombre ?? "Sin asignar", color: s.responsableNombre ? undefined : "var(--color-warning)" });
           if (s.viernesOrdinal) metas.push({ label: "Viernes", value: s.viernesOrdinal, color: s.color });
 
           return (
@@ -353,6 +390,68 @@ export function ServiciosPanel({
                 </div>
               )}
 
+              {editandoServicioId === s.id && (
+                <div className="mt-[15px] flex flex-col gap-[11px] border-t border-dashed border-border pt-3.5">
+                  <div className="text-[11.5px] font-bold uppercase text-faint [letter-spacing:.03em]">Responsable y presupuesto</div>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-[11.5px] font-semibold text-muted-2">Responsable</span>
+                    <select
+                      value={draftServicio.responsableId}
+                      onChange={(e) => setDraftServicio((d) => ({ ...d, responsableId: e.target.value }))}
+                      className="rounded-lg border border-border bg-surface px-2.5 py-2 text-[12.5px] text-ink"
+                    >
+                      <option value="">Sin asignar</option>
+                      {responsables.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {s.tipo !== "seo_aeo_geo" && (
+                    <div className="flex gap-2.5">
+                      <label className="flex flex-1 flex-col gap-1.5">
+                        <span className="text-[11.5px] font-semibold text-muted-2">Presupuesto mensual</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={draftServicio.presupuesto}
+                          onChange={(e) => setDraftServicio((d) => ({ ...d, presupuesto: e.target.value }))}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-2 text-[12.5px] text-ink"
+                        />
+                      </label>
+                      <label className="flex w-[90px] flex-col gap-1.5">
+                        <span className="text-[11.5px] font-semibold text-muted-2">Moneda</span>
+                        <select
+                          value={draftServicio.moneda}
+                          onChange={(e) => setDraftServicio((d) => ({ ...d, moneda: e.target.value }))}
+                          className="rounded-lg border border-border bg-surface px-2.5 py-2 text-[12.5px] text-ink"
+                        >
+                          <option value="CLP">CLP</option>
+                          <option value="USD">USD</option>
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  {servicioError && <div className="text-[12px] text-danger">{servicioError}</div>}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => guardarServicio(s)}
+                      disabled={pending}
+                      className="btn-primary rounded-lg border-none bg-accent px-3.5 py-2 font-sans text-[12.5px] font-semibold text-white disabled:opacity-60"
+                    >
+                      {pending ? "Guardando…" : "Guardar"}
+                    </button>
+                    <button
+                      onClick={() => setEditandoServicioId(null)}
+                      className="ghost rounded-lg border border-border bg-surface px-3.5 py-2 font-sans text-[12.5px] font-semibold text-muted"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {editing ? (
                 <div className="mt-[15px] flex flex-col gap-[11px] border-t border-dashed border-border pt-3.5">
                   <div className="text-[11.5px] font-bold uppercase text-faint [letter-spacing:.03em]">
@@ -411,7 +510,13 @@ export function ServiciosPanel({
                   </div>
                 </div>
               ) : (
-                <div className="mt-3.5 flex gap-2">
+                <div className="mt-3.5 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => abrirEdicionServicio(s)}
+                    className="ghost rounded-lg border border-border bg-surface px-3 py-2 font-sans text-[12px] font-semibold text-ink"
+                  >
+                    {s.tipo === "seo_aeo_geo" ? "Editar responsable" : "Editar responsable y presupuesto"}
+                  </button>
                   {!s.pausado && (
                     <button
                       onClick={() => startEdit(s)}
