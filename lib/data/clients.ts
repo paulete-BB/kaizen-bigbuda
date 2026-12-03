@@ -207,7 +207,15 @@ export async function listClientesResumen(): Promise<ClienteResumen[]> {
       cliente.responsables.push(r.responsable_nombre);
     }
   }
-  return [...porCliente.values()];
+  // Un cliente cuyos servicios están todos pausados (ej. campañas que se
+  // pasaron a otro canal o clientes en pausa) cuenta como pausado aunque su
+  // estado de cliente siga en "activo": va al final de la lista y se marca así.
+  const lista = [...porCliente.values()];
+  for (const c of lista) {
+    if (c.estado === "activo" && c.servicios.length > 0 && c.servicios.every((sv) => sv.estado === "pausado")) c.estado = "pausado";
+  }
+  const rango = { activo: 0, pausado: 1, finalizado: 2 } as const;
+  return lista.sort((x, y) => rango[x.estado] - rango[y.estado] || x.nombre.localeCompare(y.nombre, "es"));
 }
 
 export interface ServicioActivoOpcion {
