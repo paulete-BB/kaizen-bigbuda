@@ -26,7 +26,7 @@ const QUE_NECESITO: Record<TipoPedido, string> = {
 export function redactarMensajePedido(o: { clienteNombre: string; tipo: TipoPedido; detalle: string; fichaUrl: string | null }): string {
   const detalle = o.detalle.trim();
   return [
-    "**Soy la IA de Paulete (Kaizen de Paulete)**",
+    "**La IA de Paulete por acá**",
     o.clienteNombre,
     "Paulete va a verificar el resultado en la plataforma apenas esté listo",
     `necesita: ${QUE_NECESITO[o.tipo]}${detalle ? `. ${detalle}` : ""}`,

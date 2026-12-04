@@ -20,3 +20,17 @@ export function rechazarSinLlave(req: Request): NextResponse | null {
 }
 
 export const SIN_CACHE = { "Cache-Control": "no-store" };
+
+/**
+ * Nivel de acceso de una llave para el conector MCP: `acciones` (variable `KAIZEN_MCP_ACCIONES_KEY`,
+ * lectura + escritura con confirmación) o `lectura` (`KAIZEN_LECTURA_API_KEY`). `null` si no calza ninguna.
+ */
+export function nivelDeLlave(req: Request): "acciones" | "lectura" | null {
+  const recibida = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (!recibida) return null;
+  const h = (v: string) => createHash("sha256").update(v).digest();
+  const igual = (esperada?: string) => !!esperada && timingSafeEqual(h(recibida), h(esperada));
+  if (igual(process.env.KAIZEN_MCP_ACCIONES_KEY)) return "acciones";
+  if (igual(process.env.KAIZEN_LECTURA_API_KEY)) return "lectura";
+  return null;
+}

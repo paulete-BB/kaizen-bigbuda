@@ -8,11 +8,20 @@ export type ResultadoChat = { ok: true; messageId: string | null } | { ok: false
 
 /** Publica un mensaje en el canal de las IAs (API v3 de chat de ClickUp). Nunca lanza: devuelve el error para mostrarlo. */
 export async function publicarEnCanalIAs(contenido: string): Promise<ResultadoChat> {
+  return publicarEnCanal(process.env.CLICKUP_CANAL_IAS_ID?.trim() || CANAL_IAS_ID_DEFAULT, contenido);
+}
+
+/** DM de Paulete consigo misma (recordatorios). Se puede cambiar con `CLICKUP_DM_PAULETE_ID`. */
+const DM_PAULETE_DEFAULT = "8cmecjz-5994";
+export async function publicarEnDmPaulete(contenido: string): Promise<ResultadoChat> {
+  return publicarEnCanal(process.env.CLICKUP_DM_PAULETE_ID?.trim() || DM_PAULETE_DEFAULT, contenido);
+}
+
+async function publicarEnCanal(canal: string, contenido: string): Promise<ResultadoChat> {
   try {
     const settings = await getSettings();
     const workspaceId = settings.clickupWorkspaceId;
     if (!workspaceId) return { ok: false, error: "Falta el workspace de ClickUp en Ajustes." };
-    const canal = process.env.CLICKUP_CANAL_IAS_ID?.trim() || CANAL_IAS_ID_DEFAULT;
     const res = await clickupFetch(`https://api.clickup.com/api/v3/workspaces/${workspaceId}/chat/channels/${canal}/messages`, {
       method: "POST",
       body: JSON.stringify({ type: "message", content: contenido }),
