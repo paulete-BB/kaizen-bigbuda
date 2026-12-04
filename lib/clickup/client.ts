@@ -33,7 +33,7 @@ function sleep(ms: number) {
  * es algo hipotético) — reintenta esos casos con backoff antes de
  * degradar a `pendiente_sync` (§4.3: reintentos con backoff exponencial).
  */
-async function clickupFetch(url: string, init: RequestInit, intentos = 4) {
+export async function clickupFetch(url: string, init: RequestInit, intentos = 4) {
   const token = process.env.CLICKUP_API_TOKEN;
   if (!token) throw new Error("CLICKUP_API_TOKEN no configurado");
 

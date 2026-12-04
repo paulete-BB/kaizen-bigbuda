@@ -6,6 +6,7 @@ import { getOnboardingCliente } from "@/lib/data/onboarding";
 import { getOffboardingCliente } from "@/lib/data/offboarding";
 import { listReunionesCliente } from "@/lib/data/meetings";
 import { listResponsables } from "@/lib/data/users";
+import { listarPedidosEquipo } from "@/lib/data/pedidos-equipo";
 import { listarAprobacionesCliente, listarOptimizacionesBloqueables } from "@/lib/data/approvals";
 import { getSettings } from "@/lib/data/settings";
 import { requireUser } from "@/lib/auth/server";
@@ -17,7 +18,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
   const cliente = await getClienteDetalle(id);
   if (!cliente) notFound();
 
-  const [bitacora, onboarding, offboarding, reuniones, responsables, aprobaciones, optimizacionesBloqueables, settings] = await Promise.all([
+  const [bitacora, onboarding, offboarding, reuniones, responsables, aprobaciones, optimizacionesBloqueables, settings, pedidosEquipo] = await Promise.all([
     getBitacoraCliente(id),
     getOnboardingCliente(id),
     getOffboardingCliente(id),
@@ -26,6 +27,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
     listarAprobacionesCliente(id),
     listarOptimizacionesBloqueables(id),
     getSettings(),
+    listarPedidosEquipo(id),
   ]);
 
   return (
@@ -39,6 +41,7 @@ export default async function ClientePage({ params }: { params: Promise<{ id: st
       aprobaciones={aprobaciones}
       optimizacionesBloqueables={optimizacionesBloqueables}
       settings={settings}
+      pedidosEquipo={pedidosEquipo}
       usuario={{
         nombre: session.nombre,
         iniciales: session.nombre.slice(0, 2).toUpperCase(),

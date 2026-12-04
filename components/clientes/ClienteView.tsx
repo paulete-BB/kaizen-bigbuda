@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Sidebar, type SidebarUsuario } from "@/components/layout/Sidebar";
 import { ClienteHeader } from "./ClienteHeader";
 import { ServiciosPanel } from "./ServiciosPanel";
+import { PedidosEquipoPanel } from "./PedidosEquipoPanel";
+import type { PedidoEquipo } from "@/lib/data/pedidos-equipo";
 import { TareasPanel } from "./TareasPanel";
 import { BitacoraPanel } from "./BitacoraPanel";
 import { DescuentosPanel } from "./DescuentosPanel";
@@ -28,6 +30,7 @@ export function ClienteView({
   offboarding,
   reuniones,
   responsables,
+  pedidosEquipo,
   aprobaciones,
   optimizacionesBloqueables,
   settings,
@@ -39,6 +42,7 @@ export function ClienteView({
   offboarding: OffboardingResumen;
   reuniones: Reunion[];
   responsables: UsuarioResumen[];
+  pedidosEquipo: PedidoEquipo[] | null;
   aprobaciones: ApprovalResumen[];
   optimizacionesBloqueables: OptimizacionBloqueable[];
   settings: Settings;
@@ -115,6 +119,7 @@ export function ClienteView({
             <div className="flex flex-col gap-5">
               <DescuentosPanel clientId={cliente.id} descuentos={cliente.descuentos} diasAvisoDescuento={settings.diasAlertaDescuento} />
               <AprobacionesPanel clientId={cliente.id} aprobaciones={aprobaciones} optimizacionesBloqueables={optimizacionesBloqueables} />
+              <PedidosEquipoPanel clientId={cliente.id} pedidos={pedidosEquipo} />
               <ReunionesPanel clientId={cliente.id} reuniones={reuniones} />
               {cliente.estado === "finalizado" ? (
                 <OffboardingPanel
