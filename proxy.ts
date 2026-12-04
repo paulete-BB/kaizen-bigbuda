@@ -10,7 +10,7 @@ const PUBLIC_PATHS = ["/login"];
 // /api/lectura/* (API de solo lectura para sistemas externos). Sin esto, cada
 // entrega/invocación real rebotaría contra /login (nunca mandan la cookie)
 // y ninguna de las dos funcionaría fuera de una prueba local.
-const SKIP_SESSION_AUTH_PATHS = ["/api/clickup/webhook", "/api/cron", "/api/lectura"];
+const SKIP_SESSION_AUTH_PATHS = ["/api/clickup/webhook", "/api/cron", "/api/lectura", "/api/mcp"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
