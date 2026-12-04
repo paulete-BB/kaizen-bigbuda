@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { urlApp } from "@/lib/app-url";
 import { publicarEnCanalIAs, publicarEnDmPaulete } from "@/lib/clickup/chat";
 import { syncLogEntryToClickUp } from "@/lib/clickup/client";
+import { fmtSantiago, ventanaDeRevision } from "@/lib/horario-habil";
 import { redactarMensajePedido, TIPO_PEDIDO_LABEL, TIPOS_PEDIDO, type TipoPedido } from "@/lib/pedidos-equipo-tipos";
 
 /** Acciones de escritura del conector MCP (sin sesión de usuario: se atribuyen a Paulete). */
@@ -50,6 +51,7 @@ export async function publicarPedidoEquipoMcp(a: { pedido_id?: string; mensaje?:
   if (p.estado !== "borrador") throw new Error("Este pedido ya se envió o fue cancelado.");
   const mensaje = (a.mensaje ?? p.mensaje).trim();
   if (!mensaje) throw new Error("El mensaje está vacío.");
+  await exigirHorarioHabil();
   const res = await publicarEnCanalIAs(mensaje);
   if (!res.ok) throw new Error(`No se pudo publicar en ClickUp: ${res.error}`);
   await sql`update pedidos_equipo set estado = 'esperando', mensaje = ${mensaje}, enviado_en = now(), clickup_message_id = ${res.messageId} where id = ${a.pedido_id!}`;
@@ -76,4 +78,28 @@ export async function recordatorioDmMcp(a: { texto?: string }) {
   const res = await publicarEnDmPaulete(`**Recordatorio de Kaizen** · ${texto}`);
   if (!res.ok) throw new Error(`No se pudo enviar el DM: ${res.error}`);
   return { enviado: true };
+}
+
+export async function ventanaRevisionMcp() {
+  const feriados = (await sql<{ fecha: string }[]>`select fecha::text as fecha from holidays`).map((h) => h.fecha);
+  const v = ventanaDeRevision(new Date(), feriados);
+  return {
+    dentro_de_horario_habil: v.dentroDeHorario,
+    horario: "lunes a viernes (sin feriados) de 9:00 a 19:00, hora de Chile",
+    motivo_fuera_de_horario: v.motivo,
+    ahora: fmtSantiago(new Date()),
+    leer_desde: v.desde.toISOString(),
+    leer_desde_hora_chile: fmtSantiago(v.desde),
+    proxima_apertura: fmtSantiago(v.apertura),
+    instruccion: v.dentroDeHorario
+      ? "Estás en horario hábil: revisa y responde todo lo ocurrido desde `leer_desde` (el último cierre hábil), incluidos fines de semana y noches."
+      : "Fuera de horario hábil: no revises ni respondas. En la próxima apertura, lee todo desde `leer_desde`.",
+  };
+}
+
+/** Publicar en el canal del equipo solo en horario hábil (el equipo no debe recibir mensajes de IA de noche ni en fin de semana). */
+export async function exigirHorarioHabil() {
+  const feriados = (await sql<{ fecha: string }[]>`select fecha::text as fecha from holidays`).map((h) => h.fecha);
+  const v = ventanaDeRevision(new Date(), feriados);
+  if (!v.dentroDeHorario) throw new Error(`Fuera de horario hábil (${v.motivo}). El pedido queda como borrador: publícalo en la próxima apertura (${fmtSantiago(v.apertura)}).`);
 }
