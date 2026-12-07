@@ -17,6 +17,14 @@ export async function publicarEnDmPaulete(contenido: string): Promise<ResultadoC
   return publicarEnCanal(process.env.CLICKUP_DM_PAULETE_ID?.trim() || DM_PAULETE_DEFAULT, contenido);
 }
 
+/**
+ * Destino del resumen diario de la cartera (hoy el DM de Paulete, para probar).
+ * Para cambiarlo a otra persona: `CLICKUP_DM_RESUMEN_ID` con el id de ese chat.
+ */
+export async function publicarEnDmResumen(contenido: string): Promise<ResultadoChat> {
+  return publicarEnCanal(process.env.CLICKUP_DM_RESUMEN_ID?.trim() || process.env.CLICKUP_DM_PAULETE_ID?.trim() || DM_PAULETE_DEFAULT, contenido);
+}
+
 async function publicarEnCanal(canal: string, contenido: string): Promise<ResultadoChat> {
   try {
     const settings = await getSettings();

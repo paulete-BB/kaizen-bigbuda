@@ -20,6 +20,14 @@
     {
       "path": "/api/cron/generar-informes",
       "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/resumen-cartera-diario",
+      "schedule": "30 12 * * *"
+    },
+    {
+      "path": "/api/cron/resumen-cartera-diario",
+      "schedule": "30 13 * * *"
     }
   ]
 }
