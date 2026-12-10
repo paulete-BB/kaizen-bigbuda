@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { iniciarOptimizacion } from "@/lib/data/agente-actions";
-import { SERVICIO_ADS_LABEL, type FilaAds, type MiDiaData, type Semaforo } from "@/lib/data/mi-dia";
+import { SERVICIO_ADS_LABEL, type FilaAds, type MiDiaData, type PendienteMiDia, type Semaforo } from "@/lib/data/mi-dia";
 import { fmtFecha } from "@/lib/dates";
 
 export const SEMAFORO_COLOR: Record<Semaforo, { fg: string; bg: string; label: string }> = {
@@ -61,6 +61,7 @@ function FilaCola({ fila }: { fila: FilaAds }) {
           <Link href={`/clientes/${fila.clienteId}`} className="text-[14.5px] font-bold text-ink">{fila.clienteNombre}</Link>
           <span className="text-[12.5px] font-semibold text-muted">{SERVICIO_ADS_LABEL[fila.servicioTipo]}</span>
           <span className="text-[11.5px] text-muted-2">· {fechaTxt}</span>
+          {!fila.responsable && <span className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">Sin responsable</span>}
         </div>
         <Motivos fila={fila} />
         <MetricasAyer fila={fila} />
@@ -88,8 +89,34 @@ function FilaCola({ fila }: { fila: FilaAds }) {
   );
 }
 
+const TIPO_PENDIENTE: Record<PendienteMiDia["tipo"], string> = {
+  proximos_pasos: "Quedó pendiente",
+  tarea: "Tarea por revisar",
+  pedido: "Pedido a otro equipo",
+  aprobacion: "Aprobación",
+};
+
+function PanelPendientes({ pendientes }: { pendientes: PendienteMiDia[] }) {
+  return (
+    <details open className="rounded-[14px] border border-border bg-surface">
+      <summary className="cursor-pointer px-5 py-3.5 text-[13px] font-bold">Pendientes · {pendientes.length}</summary>
+      <div className="border-t border-border-soft px-5 py-2">
+        {pendientes.length === 0 && <p className="py-4 text-center text-[12.5px] text-muted-2">No hay pendientes abiertos en tus clientes.</p>}
+        {pendientes.map((p, i) => (
+          <Link key={i} href={`/clientes/${p.clienteId}`} className="flex flex-col gap-0.5 border-b border-border-soft py-2.5 last:border-b-0">
+            <span className="text-[13px] font-semibold text-ink">
+              {p.clienteNombre} <span className="font-normal text-muted">· {TIPO_PENDIENTE[p.tipo]}{p.fecha ? ` · ${fmtFecha(p.fecha)}` : ""}</span>
+            </span>
+            <span className="whitespace-pre-line text-[12.5px] text-muted">{p.texto.length > 320 ? `${p.texto.slice(0, 320)}…` : p.texto}</span>
+          </Link>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function MiDiaView({ data }: { data: MiDiaData }) {
-  const { resumen, cola, semana } = data;
+  const { resumen, cola, semana, pendientes } = data;
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -112,6 +139,8 @@ export function MiDiaView({ data }: { data: MiDiaData }) {
           ))}
         </div>
       )}
+
+      <PanelPendientes pendientes={pendientes} />
 
       <details className="rounded-[14px] border border-border bg-surface">
         <summary className="cursor-pointer px-5 py-3.5 text-[13px] font-bold">Esta semana · {semana.length}</summary>

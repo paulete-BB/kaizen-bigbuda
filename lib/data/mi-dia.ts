@@ -53,8 +53,20 @@ export interface MiDiaData {
   resumen: { hoy: number; atrasadas: number; enRiesgo: number; bloqueadas: number };
   /** Hoy y atrasadas, de la más atrasada a la de hoy. Las que están al día no aparecen. */
   cola: FilaAds[];
+  /** Todo lo que queda abierto en sus clientes de Ads, aunque no haya optimización para hoy. */
+  pendientes: PendienteMiDia[];
   /** Lo que le toca esta semana a la persona (después de hoy). */
   semana: { optimizationId: string; clienteId: string; clienteNombre: string; servicioTipo: string; fecha: string }[];
+}
+
+export interface PendienteMiDia {
+  clienteId: string;
+  clienteNombre: string;
+  /** Qué quedó abierto: próximos pasos, tarea por revisar, pedido a otro equipo o aprobación. */
+  tipo: "proximos_pasos" | "tarea" | "pedido" | "aprobacion";
+  texto: string;
+  /** Fecha asociada (última optimización, creación, envío), si hay. */
+  fecha: string | null;
 }
 
 export const SERVICIO_ADS_LABEL: Record<string, string> = { meta_ads: "Meta Ads", google_ads: "Google Ads" };
@@ -200,6 +212,65 @@ interface OptRow extends ServicioBase {
   abiertas: string;
 }
 
+/**
+ * Pendientes abiertos de los clientes de Ads de la persona (o sin responsable):
+ * próximos pasos de la última optimización, tareas por revisar, pedidos a otros
+ * equipos sin cerrar y aprobaciones sin respuesta. Cada bloque falla por separado
+ * para que una tabla ausente no rompa la pantalla.
+ */
+async function getPendientesMiDia(userId: string): Promise<PendienteMiDia[]> {
+  const out: PendienteMiDia[] = [];
+  const clientes = await sql<{ id: string; nombre: string }[]>`
+    select distinct c.id, c.nombre
+    from services s join clients c on c.id = s.client_id
+    where s.tipo in ('meta_ads', 'google_ads') and c.estado = 'activo' and not s.pausado
+      and (s.responsable_id = ${userId} or s.responsable_id is null)
+  `;
+  if (clientes.length === 0) return out;
+  const ids = clientes.map((c) => c.id);
+  const nombre = new Map(clientes.map((c) => [c.id, c.nombre]));
+
+  try {
+    const rows = await sql<{ client_id: string; proximos_pasos: string; fecha_realizada: string | null }[]>`
+      select distinct on (o.service_id) o.client_id, o.proximos_pasos, o.fecha_realizada
+      from optimizations o
+      where o.client_id = any(${ids}::uuid[]) and o.tipo in ('meta_ads', 'google_ads') and o.estado = 'realizada'
+        and coalesce(trim(o.proximos_pasos), '') <> ''
+      order by o.service_id, o.fecha_realizada desc nulls last
+    `;
+    for (const r of rows) out.push({ clienteId: r.client_id, clienteNombre: nombre.get(r.client_id)!, tipo: "proximos_pasos", texto: r.proximos_pasos.trim(), fecha: r.fecha_realizada });
+  } catch { /* sin datos */ }
+
+  try {
+    const rows = await sql<{ client_id: string; titulo: string; creado: string }[]>`
+      select client_id, titulo, creado_en::date as creado from client_tasks
+      where client_id = any(${ids}::uuid[]) order by creado_en
+    `;
+    for (const r of rows) out.push({ clienteId: r.client_id, clienteNombre: nombre.get(r.client_id)!, tipo: "tarea", texto: r.titulo, fecha: r.creado });
+  } catch { /* sin datos */ }
+
+  try {
+    const rows = await sql<{ client_id: string; tipo: string; detalle: string; estado: string; creado: string }[]>`
+      select client_id, tipo, detalle, estado, creado_en::date as creado from pedidos_equipo
+      where client_id = any(${ids}::uuid[]) and estado in ('borrador', 'esperando', 'recibido') order by creado_en
+    `;
+    for (const r of rows) {
+      const etiqueta = r.estado === "borrador" ? "Pedido en borrador" : r.estado === "esperando" ? "Pedido esperando respuesta" : "Pedido recibido, falta verificar";
+      out.push({ clienteId: r.client_id, clienteNombre: nombre.get(r.client_id)!, tipo: "pedido", texto: `${etiqueta}: ${r.detalle?.trim() || r.tipo.replace(/_/g, " ")}`, fecha: r.creado });
+    }
+  } catch { /* sin datos */ }
+
+  try {
+    const rows = await sql<{ client_id: string; descripcion: string; enviado: string }[]>`
+      select client_id, descripcion, enviado_en::date as enviado from approvals_view
+      where estado_efectivo = 'sin_respuesta' and client_id = any(${ids}::uuid[]) order by enviado_en
+    `;
+    for (const r of rows) out.push({ clienteId: r.client_id, clienteNombre: nombre.get(r.client_id)!, tipo: "aprobacion", texto: `Aprobación sin respuesta: ${r.descripcion}`, fecha: r.enviado });
+  } catch { /* sin datos */ }
+
+  return out.sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre));
+}
+
 /** Cola de trabajo de la persona logueada: sus optimizaciones de Ads de hoy y atrasadas. */
 export async function getMiDia(userId: string, usuarioNombre: string): Promise<MiDiaData> {
   const hoy = hoySantiago();
@@ -218,7 +289,7 @@ export async function getMiDia(userId: string, usuarioNombre: string): Promise<M
     left join users u on u.id = o.responsable_id
     left join agent_sessions ag on ag.optimization_id = o.id
     where o.tipo in ('meta_ads', 'google_ads') and o.estado in ('programada', 'atrasada', 'bloqueada')
-      and o.fecha_programada <= ${hoyIso} and o.responsable_id = ${userId}
+      and o.fecha_programada <= ${hoyIso} and (o.responsable_id = ${userId} or o.responsable_id is null)
       and c.estado = 'activo' and not s.pausado
     order by o.service_id, o.fecha_programada
   `;
@@ -235,9 +306,11 @@ export async function getMiDia(userId: string, usuarioNombre: string): Promise<M
     from optimizations o join clients c on c.id = o.client_id
     where o.tipo in ('meta_ads', 'google_ads') and o.estado in ('programada', 'bloqueada')
       and o.fecha_programada > ${hoyIso} and o.fecha_programada <= ${semanaHastaIso}
-      and o.responsable_id = ${userId} and c.estado = 'activo'
+      and (o.responsable_id = ${userId} or o.responsable_id is null) and c.estado = 'activo'
     order by o.fecha_programada, c.nombre
   `;
+
+  const pendientes = await getPendientesMiDia(userId);
 
   return {
     hoyIso,
@@ -249,6 +322,7 @@ export async function getMiDia(userId: string, usuarioNombre: string): Promise<M
       bloqueadas: cola.filter((f) => f.conAprobacionPendiente).length,
     },
     cola,
+    pendientes,
     semana: semana.map((r) => ({ optimizationId: r.optimization_id, clienteId: r.cliente_id, clienteNombre: r.cliente_nombre, servicioTipo: r.tipo, fecha: r.fecha_programada })),
   };
 }
