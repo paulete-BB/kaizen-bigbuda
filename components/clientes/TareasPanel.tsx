@@ -257,12 +257,14 @@ export function TareasPanel({
         <span className="text-[11.5px] text-muted-2">
           {enChecklist} en el checklist del {proximaLabel} · {recurrentes} recurrentes
         </span>
-        <Link href={`/clientes/${clientId}/registro-seo`} className="flex items-center gap-1.5 text-[12.5px] font-semibold">
-          Abrir checklist
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M9 6l6 6-6 6" />
-          </svg>
-        </Link>
+        {/^\d{4}-\d{2}-\d{2}$/.test(proximaOptimizacion) && (
+          <Link href={`/optimizaciones/bloque/${proximaOptimizacion}`} className="flex items-center gap-1.5 text-[12.5px] font-semibold">
+            Abrir checklist
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </Link>
+        )}
       </div>
     </div>
   );
