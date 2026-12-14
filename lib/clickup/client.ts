@@ -379,3 +379,25 @@ export async function cerrarTareaOptimizacionEnClickUp(clickupTaskId: string): P
     return { ok: false };
   }
 }
+
+
+/** Tarea suelta (no ligada a una optimización): recordatorio o pendiente con fecha, asignada a una persona. */
+export async function crearTareaClickUp(p: { listaId: string; nombre: string; descripcion: string; fechaIso: string | null; asignadoId: number | null; tags?: string[] }): Promise<{ ok: boolean; id?: string; url?: string; error?: string }> {
+  try {
+    const fechaMs = p.fechaIso ? epochMsSantiago(p.fechaIso, "09:00") : undefined;
+    const res = await clickupFetch(`${API_V2}/list/${p.listaId}/task`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: p.nombre,
+        description: p.descripcion,
+        ...(fechaMs ? { due_date: fechaMs, due_date_time: false } : {}),
+        ...(p.asignadoId ? { assignees: [p.asignadoId] } : {}),
+        tags: p.tags ?? ["kaizen"],
+      }),
+    });
+    const t = (await res.json()) as { id: string; url?: string };
+    return { ok: true, id: t.id, url: t.url };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo crear la tarea en ClickUp." };
+  }
+}

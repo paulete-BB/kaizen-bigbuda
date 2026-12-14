@@ -9,6 +9,7 @@ import { completarOptimizacionAds } from "@/lib/data/optimizacion-ads-completar"
 import { hoySantiago, toIso } from "@/lib/dates";
 import { agenteIntegradoActivo } from "@/lib/config";
 import { parsearRespuestaClaude } from "@/lib/agente/respuesta";
+import { proximosPasosDesdePlan } from "@/lib/agente/plan";
 import type { EstadoItemPlan, ItemPlan } from "@/lib/agente/tipos";
 
 const TIPO_LABEL = { meta_ads: "Meta Ads", google_ads: "Google Ads" } as const;
@@ -51,19 +52,6 @@ export async function actualizarEstadoItemPlan(sessionId: string, itemId: string
   const plan = s.plan.map((it) => (it.id === itemId ? { ...it, estado } : it));
   await sql`update agent_sessions set plan = ${sql.json(plan as never)}, actualizado_en = now() where id = ${sessionId}`;
   return { ok: true };
-}
-
-/** Lo que queda abierto del plan se registra como "próximos pasos" para que la próxima optimización lo encuentre. */
-function proximosPasosDesdePlan(plan: ItemPlan[]): string {
-  const abiertos = plan.filter((it) => it.estado === "pendiente");
-  if (abiertos.length === 0) return "";
-  return abiertos
-    .map((it) => {
-      const etiqueta = it.tipo === "esperar_datos" ? "En espera de datos" : it.tipo === "revisar" ? "Revisar" : "Pendiente";
-      const desde = it.revisarEn ? ` (desde ${it.revisarEn})` : "";
-      return `- ${etiqueta}${desde}: ${it.titulo}`;
-    })
-    .join("\n");
 }
 
 /** Cierra la optimización con el resumen revisado por la persona: va a la bitácora (interna + ClickUp) y genera la próxima semana. */

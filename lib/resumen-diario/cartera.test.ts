@@ -6,6 +6,7 @@ const base: FilaAds = {
   optimizationId: null, clienteId: "1", clienteNombre: "Tecny Stand", servicioTipo: "meta_ads", responsable: null,
   fechaProgramada: null, diasAtraso: 0, semaforo: "verde", motivos: [], ayer: null, pendientes: null,
   ultimaOptimizacion: null, agenteEstado: null, aprobacionesSinRespuesta: 0, conAprobacionPendiente: false,
+  pendientesClasificados: { accionables: [], enEspera: [] }, conversiones7d: null, presupuesto: null,
 };
 
 describe("resumen diario de cartera", () => {

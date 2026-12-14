@@ -1,15 +1,19 @@
 import { sql } from "@/lib/db";
 import type { ItemPlan } from "@/lib/agente/tipos";
+import { hoySantiago, toIso } from "@/lib/dates";
+import { clasificarPlan } from "@/lib/agente/plan";
 
 export interface EstadoServicioCliente {
   servicio: "meta_ads" | "google_ads";
   pausado: boolean;
   /** Última optimización cerrada: lo que se revisó y se hizo. Nada más antiguo ni nada en curso. */
   ultimaOptimizacion: { fecha: string | null; resumen: string | null; hallazgos: string | null; proximosPasos: string | null } | null;
-  /** Cosas que NO se pueden hacer todavía, con el motivo y desde qué fecha se puede volver a evaluar. */
-  enEspera: { que: string; motivo: string; evaluarDesde: string | null }[];
-  /** Acciones que quedaron pendientes de la última optimización. */
-  pendientes: { que: string; detalle: string }[];
+  /** Se puede (y se debe) hacer ya: acciones sin fecha de espera y revisiones cuya fecha ya llegó. `id` sirve para resolver_pendiente. */
+  pendientes: { id: string; que: string; detalle: string; tipo: string; evaluarDesde: string | null }[];
+  /** En espera con fecha futura: no tocar todavía. */
+  enEspera: { id: string; que: string; motivo: string; evaluarDesde: string }[];
+  /** Pendientes de espera/revisión sin fecha (backlog sin plazo). */
+  sinFecha: { id: string; que: string; motivo: string }[];
 }
 
 export interface EstadoCliente {
@@ -24,8 +28,8 @@ export interface EstadoCliente {
  * Estado resumido de un cliente para que las IAs del equipo respondan "¿se revisó X?"
  * o "¿se puede hacer Y?" sin preguntarle a la persona. A propósito NO es un
  * seguimiento: solo la última optimización cerrada de cada servicio de Ads, lo que
- * está en espera y los pedidos abiertos. Sin cifras de gasto ni presupuestos ni datos
- * de contacto (el canal de las IAs prohíbe montos y datos personales). Los textos
+ * está en espera y los pedidos abiertos. Sin datos de contacto; las cifras de gasto y presupuesto
+ * están en cartera_ads. Los textos
  * libres de la bitácora se devuelven tal como se escribieron.
  */
 export async function obtenerEstadoCliente(clientId: string): Promise<EstadoCliente | null> {
@@ -47,13 +51,16 @@ export async function obtenerEstadoCliente(clientId: string): Promise<EstadoClie
       limit 1
     `.catch(() => []);
     const plan = u?.plan ?? [];
-    const abiertos = plan.filter((i) => i.estado === "pendiente");
+    const { accionables, enEspera } = clasificarPlan(plan, toIso(hoySantiago()));
+    const conFecha = accionables.filter((i) => i.tipo === "accion" || i.revisarEn);
+    const sinFecha = accionables.filter((i) => i.tipo !== "accion" && !i.revisarEn);
     out.push({
       servicio: s.tipo,
       pausado: s.pausado,
       ultimaOptimizacion: u ? { fecha: u.fecha_realizada, resumen: u.resumen, hallazgos: u.hallazgos, proximosPasos: u.proximos_pasos } : null,
-      enEspera: abiertos.filter((i) => i.tipo === "esperar_datos" || i.tipo === "revisar").map((i) => ({ que: i.titulo, motivo: i.detalle, evaluarDesde: i.revisarEn ?? null })),
-      pendientes: abiertos.filter((i) => i.tipo === "accion").map((i) => ({ que: i.titulo, detalle: i.detalle })),
+      pendientes: conFecha.map((i) => ({ id: i.id, que: i.titulo, detalle: i.detalle, tipo: i.tipo, evaluarDesde: i.revisarEn ?? null })),
+      enEspera: enEspera.map((i) => ({ id: i.id, que: i.titulo, motivo: i.detalle, evaluarDesde: i.revisarEn as string })),
+      sinFecha: sinFecha.map((i) => ({ id: i.id, que: i.titulo, motivo: i.detalle })),
     });
   }
 

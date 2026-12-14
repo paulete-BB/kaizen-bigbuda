@@ -5,6 +5,7 @@ import { sql } from "@/lib/db";
 import { requireWriter } from "@/lib/auth/server";
 import { completarOptimizacionAds } from "@/lib/data/optimizacion-ads-completar";
 import { hoySantiago, toIso } from "@/lib/dates";
+import { calcularRitmo } from "@/lib/pacing";
 
 export async function toggleChecklistItemBloque(formData: FormData) {
   await requireWriter();
@@ -39,7 +40,11 @@ export async function guardarAvanceBloque(formData: FormData) {
     `;
     const presupuestoFinal = presupuesto > 0 ? presupuesto : existente?.presupuesto ?? 0;
     if (presupuestoFinal > 0) {
-      const pacing = Math.round((gasto / presupuestoFinal) * 100);
+      // Ritmo = % gastado / % del mes transcurrido (antes solo gasto/presupuesto, sin considerar el día del mes).
+      const hoy = hoySantiago();
+      const esMesActual = hoy.getMonth() + 1 === mes && hoy.getFullYear() === anio;
+      const ritmo = calcularRitmo({ gasto, presupuesto: presupuestoFinal, dia: esMesActual ? hoy.getDate() : 31, anio, mes });
+      const pacing = ritmo?.ritmoPct ?? 0;
       const alerta = pacing >= 115 || pacing <= 85;
       await sql`
         insert into budgets (service_id, mes, anio, presupuesto, gasto_acumulado, pacing_pct, alerta_disparada)

@@ -180,6 +180,9 @@ export async function registrarSalidaCliente(formData: FormData): Promise<Regist
   }
 
   await sql`update clients set estado = 'finalizado' where id = ${clientId}`;
+  // Un cliente dado de baja no debe dejar servicios activos ni optimizaciones por hacer (el historial realizado no se toca).
+  await sql`update services set pausado = true where client_id = ${clientId}`;
+  await sql`update optimizations set estado = 'cancelada' where client_id = ${clientId} and estado in ('programada', 'atrasada', 'bloqueada')`;
   await instanciarOffboarding(clientId, { marcarBloqueantesCompletados: true });
   await registrarBitacora({
     clientId,
