@@ -275,6 +275,11 @@ function armarFila(
     else motivos.push({ texto, nivel: "rojo" });
   }
 
+  // Ayer sin conversiones pero con alguna en la semana: no es rojo (la cuenta convierte con baja frecuencia), pero tampoco verde.
+  if (snap != null && conversiones === 0 && (gasto ?? 0) > 0 && sem && sem.conversiones > 0) {
+    motivos.push({ texto: `Sin conversiones ayer (${sem.conversiones} en 7 días)`, nivel: "ambar" });
+  }
+
   if (presupuesto?.ritmoPct != null) {
     const desviacion = presupuesto.ritmoPct - 100;
     if (desviacion > apoyo.umbral) motivos.push({ texto: `Gasto ${desviacion}% sobre el ritmo`, nivel: "rojo" });
