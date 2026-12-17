@@ -331,12 +331,12 @@ export async function editarServicio(formData: FormData): Promise<EditarServicio
       moneda = ${esAds ? moneda : null}
     where id = ${serviceId}
   `;
-  if (responsableId !== antes.responsable_id) {
-    await sql`
-      update optimizations set responsable_id = ${responsableId}
-      where service_id = ${serviceId} and estado in ('programada', 'atrasada', 'bloqueada')
-    `;
-  }
+  // Siempre se alinean las optimizaciones pendientes (aunque el responsable del servicio no haya cambiado: pudieron nacer sin él).
+  await sql`
+    update optimizations set responsable_id = ${responsableId}
+    where service_id = ${serviceId} and estado in ('programada', 'atrasada', 'bloqueada')
+      and responsable_id is distinct from ${responsableId}
+  `;
   const cambioPresupuesto = esAds && presupuesto !== (antes.presupuesto_mensual === null ? null : Number(antes.presupuesto_mensual));
   if (cambioPresupuesto && presupuesto && presupuesto > 0) {
     const hoy = new Date();

@@ -407,10 +407,10 @@ export async function getMiDia(userId: string, usuarioNombre: string): Promise<M
     join services s on s.id = o.service_id
     join services_view sv on sv.id = s.id
     join clients c on c.id = o.client_id
-    left join users u on u.id = o.responsable_id
+    left join users u on u.id = coalesce(o.responsable_id, s.responsable_id)
     left join agent_sessions ag on ag.optimization_id = o.id
     where o.tipo in ('meta_ads', 'google_ads') and o.estado in ('programada', 'atrasada', 'bloqueada')
-      and o.fecha_programada <= ${hoyIso} and (o.responsable_id = ${userId} or o.responsable_id is null)
+      and o.fecha_programada <= ${hoyIso} and (coalesce(o.responsable_id, s.responsable_id) = ${userId} or coalesce(o.responsable_id, s.responsable_id) is null)
       and c.estado = 'activo' and not s.pausado
     order by o.service_id, o.fecha_programada
   `;
